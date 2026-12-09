@@ -14,6 +14,9 @@
         .acciones button, nav button { margin: 0; width: auto; }
         .activa { background: #e6f2ea; color: #2f7d52; }
         .inactiva { background: #f6e3e3; color: #b3261e; }
+        .alq-pendiente { background: #fbf4e6; color: #8a5a00; }
+        .alq-pagado { background: #e6f2ea; color: #1f6b45; }
+        .alq-cancelado { background: #f6e3e3; color: #b3261e; }
     </style>
 </head>
 <body>
