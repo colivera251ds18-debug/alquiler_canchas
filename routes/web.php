@@ -44,7 +44,7 @@ Route::middleware('auth')->group(function () {
     // Etapa 7: alquileres
     Route::resource('alquileres', AlquilerController::class)
         ->parameters(['alquileres' => 'alquiler'])
-        ->only(['index', 'create', 'store', 'show']);
+        ->except(['destroy']);
     Route::patch('alquileres/{alquiler}/pagar',
         [AlquilerController::class, 'pagar'])->name('alquileres.pagar');
     Route::patch('alquileres/{alquiler}/cancelar',

@@ -93,16 +93,50 @@ class AlquilerController extends Controller
             ->with('ok', 'Alquiler registrado.');
     }
 
-    public function show(Request $request, Alquiler $alquiler)
+    public function show(Alquiler $alquiler)
     {
-        $this->comprobarCancha($request, $alquiler);
+        Gate::authorize('view', $alquiler);
+
+        $alquiler->load(['cliente', 'cancha', 'user', 'pago']);
 
         return view('alquileres.show', compact('alquiler'));
     }
 
+    public function edit(Request $request, Alquiler $alquiler)
+    {
+        Gate::authorize('gestionar', $alquiler);
+
+        if (! $alquiler->esEditable()) {
+            return $this->rechazarEdicion($alquiler);
+        }
+
+        return view('alquileres.edit', $this->datosFormulario($request, $alquiler, [
+            'dni' => $alquiler->cliente->dni,
+            'fecha' => $alquiler->inicio->toDateString(),
+            'hora' => $alquiler->inicio->format('H:i'),
+            'horas' => (int) $alquiler->inicio->diffInHours($alquiler->fin),
+        ]));
+    }
+
+    public function update(AlquilerRequest $request, Alquiler $alquiler)
+    {
+        if (! $alquiler->esEditable()) {
+            return $this->rechazarEdicion($alquiler);
+        }
+
+        DB::transaction(function () use ($request, $alquiler) {
+            $datos = $this->datosDe($request);
+            $this->bloquearYComprobar($datos, $alquiler);
+            $alquiler->update($datos);
+        });
+
+        return redirect()->route('alquileres.show', $alquiler)
+            ->with('ok', 'Alquiler reprogramado.');
+    }
+
     public function pagar(Request $request, Alquiler $alquiler)
     {
-        $this->comprobarCancha($request, $alquiler);
+        Gate::authorize('gestionar', $alquiler);
 
         $datos = $request->validate(
             ['metodo' => ['required', Rule::in(Pago::METODOS)]],
@@ -126,19 +160,13 @@ class AlquilerController extends Controller
             : back()->with('error', 'Este alquiler ya no está pendiente.');
     }
 
-    public function cancelar(Request $request, Alquiler $alquiler)
+    public function cancelar(Alquiler $alquiler)
     {
-        $this->comprobarCancha($request, $alquiler);
+        Gate::authorize('gestionar', $alquiler);
 
         return $alquiler->pasarA('cancelado')
             ? back()->with('ok', 'Alquiler cancelado.')
             : back()->with('error', 'Este alquiler ya no está pendiente.');
-    }
-
-    private function comprobarCancha(Request $request, Alquiler $alquiler): void
-    {
-        abort_unless($request->user()->atiende($alquiler->cancha_id),
-            403, 'Este alquiler es de otra cancha.');
     }
 
     private function datosFormulario(Request $request, Alquiler $alquiler, array $valores): array
@@ -182,5 +210,11 @@ class AlquilerController extends Controller
                 'inicio' => 'La cancha ya está ocupada en ese horario.',
             ]);
         }
+    }
+
+    private function rechazarEdicion(Alquiler $alquiler)
+    {
+        return redirect()->route('alquileres.show', $alquiler)->with('error',
+            'Un alquiler pagado o cancelado ya no se puede reprogramar.');
     }
 }

@@ -7,6 +7,7 @@ use App\Models\Cancha;
 use App\Models\Cliente;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\Validator;
 
@@ -14,6 +15,11 @@ class AlquilerRequest extends FormRequest
 {
     public function authorize(): bool
     {
+        // Al reprogramar, el alquiler debe ser de su cancha (policy)
+        if ($alquiler = $this->route('alquiler')) {
+            Gate::authorize('gestionar', $alquiler);
+        }
+
         return true;
     }
 
