@@ -20,6 +20,8 @@
     @endforelse
 
     <div class="acciones">
+        <a href="{{ route('agenda', ['cancha' => $cancha->id]) }}"
+           role="button">Ver agenda</a>
         @if (auth()->user()->tieneRol('administrador'))
             <a href="{{ route('canchas.edit', $cancha) }}"
                role="button">Editar</a>

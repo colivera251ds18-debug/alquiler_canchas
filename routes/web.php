@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AgendaController;
 use App\Http\Controllers\AlquilerController;
 use App\Http\Controllers\CanchaController;
 use App\Http\Controllers\ClienteController;
@@ -49,4 +50,7 @@ Route::middleware('auth')->group(function () {
         [AlquilerController::class, 'pagar'])->name('alquileres.pagar');
     Route::patch('alquileres/{alquiler}/cancelar',
         [AlquilerController::class, 'cancelar'])->name('alquileres.cancelar');
+
+    // Guía 06: agenda del día por cancha
+    Route::get('agenda', [AgendaController::class, 'index'])->name('agenda');
 });

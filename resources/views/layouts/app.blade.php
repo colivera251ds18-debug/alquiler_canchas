@@ -32,6 +32,7 @@
                     <li><a href="{{ route('usuarios.index') }}">Usuarios</a></li>
                 @endif
                 <li><a href="{{ route('alquileres.index') }}">Alquileres</a></li>
+                <li><a href="{{ route('agenda') }}">Agenda</a></li>
             </ul>
             <ul>
                 <li><small>{{ auth()->user()->name }}</small></li>
