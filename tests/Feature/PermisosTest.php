@@ -97,7 +97,7 @@ class PermisosTest extends TestCase
 
         $this->actingAs($cajero)->post('/alquileres', [
             'dni' => $dni, 'cancha_id' => $cajero->cancha_id,
-            'inicio' => $inicio->format('Y-m-d\TH:i'), 'horas' => 2,
+            'fecha' => $inicio->format('Y-m-d'), 'hora' => $inicio->format('H:i'), 'horas' => 2,
         ])->assertSessionHas('ok', 'Alquiler registrado.');
 
         $this->assertDatabaseHas('alquileres', [
@@ -106,12 +106,12 @@ class PermisosTest extends TestCase
 
         $this->actingAs($cajero)->post('/alquileres', [
             'dni' => $dni, 'cancha_id' => $cajero->cancha_id,
-            'inicio' => $inicio->copy()->addHour()->format('Y-m-d\TH:i'), 'horas' => 1,
+            'fecha' => $inicio->format('Y-m-d'), 'hora' => $inicio->copy()->addHour()->format('H:i'), 'horas' => 1,
         ])->assertSessionHasErrors(['inicio' => 'La cancha ya está ocupada en ese horario.']);
 
         $this->actingAs($cajero)->post('/alquileres', [
             'dni' => $dni, 'cancha_id' => $cajero->cancha_id,
-            'inicio' => $inicio->copy()->addHours(2)->format('Y-m-d\TH:i'), 'horas' => 1,
+            'fecha' => $inicio->format('Y-m-d'), 'hora' => $inicio->copy()->addHours(2)->format('H:i'), 'horas' => 1,
         ])->assertSessionHas('ok', 'Alquiler registrado.');
     }
 
@@ -152,7 +152,7 @@ class PermisosTest extends TestCase
         $cajero = $this->usuario('cajero1@canchas.test');
         $this->actingAs($cajero)->post('/alquileres', [
             'dni' => Cliente::value('dni'), 'cancha_id' => $cajero->cancha_id,
-            'inicio' => now()->subHour()->format('Y-m-d\TH:i'), 'horas' => 1,
+            'fecha' => today()->subDay()->format('Y-m-d'), 'hora' => '10:00', 'horas' => 1,
         ])->assertSessionHasErrors(['inicio' => 'La hora de inicio ya pasó.']);
     }
 
@@ -161,7 +161,7 @@ class PermisosTest extends TestCase
         $inactiva = Cancha::where('activa', false)->first();
         $this->actingAs($this->usuario('admin@canchas.test'))->post('/alquileres', [
             'dni' => Cliente::value('dni'), 'cancha_id' => $inactiva->id,
-            'inicio' => now()->addDays(3)->setTime(10, 0)->format('Y-m-d\TH:i'), 'horas' => 1,
+            'fecha' => now()->addDays(3)->format('Y-m-d'), 'hora' => '10:00', 'horas' => 1,
         ])->assertSessionHasErrors('cancha_id');
     }
 }
