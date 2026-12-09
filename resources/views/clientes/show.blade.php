@@ -18,6 +18,8 @@
     @endforelse
 
     <div class="acciones">
+        <a href="{{ route('alquileres.create', ['dni' => $cliente->dni]) }}"
+           role="button">Alquilar cancha</a>
         <a href="{{ route('clientes.edit', $cliente) }}"
            role="button">Editar</a>
         @if (auth()->user()->tieneRol('administrador'))

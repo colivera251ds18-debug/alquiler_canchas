@@ -2,6 +2,7 @@
 
 namespace App\Http\Requests;
 
+use App\Models\Alquiler;
 use App\Models\Cancha;
 use Illuminate\Foundation\Http\FormRequest;
 use Illuminate\Validation\Rule;
@@ -11,6 +12,16 @@ class AlquilerRequest extends FormRequest
     public function authorize(): bool
     {
         return true;
+    }
+
+    // Une la fecha y la hora en un solo campo antes de validar
+    protected function prepareForValidation(): void
+    {
+        if ($this->filled('fecha') && $this->filled('hora')) {
+            $this->merge([
+                'inicio' => $this->input('fecha') . ' ' . $this->input('hora'),
+            ]);
+        }
     }
 
     public function rules(): array
@@ -23,10 +34,10 @@ class AlquilerRequest extends FormRequest
         return [
             'dni' => ['required', 'exists:clientes,dni'],
             'cancha_id' => ['required', Rule::in($canchas)],
-            // after:now y no after_or_equal:today, para que no se
-            // alquile una hora de hoy que ya pasó
-            'inicio' => ['required', 'date', 'after:now'],
-            'horas' => ['required', 'integer', 'between:1,4'],
+            'fecha' => ['required', 'date_format:Y-m-d'],
+            'hora' => ['required', Rule::in(Alquiler::turnos())],
+            'inicio' => ['sometimes', 'date', 'after:now'],
+            'horas' => ['required', 'integer', 'between:1,' . Alquiler::MAX_HORAS],
         ];
     }
 
@@ -36,10 +47,13 @@ class AlquilerRequest extends FormRequest
             'required' => 'Este campo es obligatorio.',
             'dni.exists' => 'No hay un cliente con este DNI. Regístralo primero.',
             'cancha_id.in' => 'Selecciona una cancha de la lista.',
+            'fecha.date_format' => 'Escribe una fecha válida.',
+            'hora.in' => 'Selecciona una hora de la lista (horas completas de '
+                . Alquiler::APERTURA . ' a 22:00).',
             'inicio.date' => 'Escribe una fecha y hora válidas.',
             'inicio.after' => 'La hora de inicio ya pasó.',
             'horas.integer' => 'Escribe horas completas.',
-            'horas.between' => 'Se alquila de 1 a 4 horas.',
+            'horas.between' => 'Se alquila de 1 a ' . Alquiler::MAX_HORAS . ' horas.',
         ];
     }
 }

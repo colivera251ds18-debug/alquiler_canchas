@@ -63,35 +63,28 @@ class AlquilerController extends Controller
 
     public function create(Request $request)
     {
-        $canchas = Cancha::visiblesPara($request->user())
-            ->where('activa', true)
-            ->orderBy('nombre')
-            ->get();
+        $alquiler = new Alquiler([
+            'cancha_id' => $request->query('cancha'),
+        ]);
 
-        return view('alquileres.create', compact('canchas'));
+        return view('alquileres.create', $this->datosFormulario($request, $alquiler, [
+            'dni' => $request->query('dni'),
+            'fecha' => $request->query('fecha'),
+            'hora' => $request->query('hora'),
+            'horas' => 1,
+        ]));
     }
 
     public function store(AlquilerRequest $request)
     {
-        $inicio = $request->date('inicio');
-        $fin = $inicio->copy()->addHours($request->integer('horas'));
+        $alquiler = DB::transaction(function () use ($request) {
+            $datos = $this->datosDe($request);
 
-        $alquiler = DB::transaction(function () use ($request, $inicio, $fin) {
-            // Mientras se guarda, nadie más puede alquilar esta cancha
-            $cancha = Cancha::lockForUpdate()->find($request->cancha_id);
+            // Defensa final: mientras se guarda, nadie más alquila esta cancha
+            $this->bloquearYComprobar($datos);
 
-            if ($cancha->alquileres()->queSeCruzan($inicio, $fin)->exists()) {
-                throw ValidationException::withMessages([
-                    'inicio' => 'La cancha ya está ocupada en ese horario.',
-                ]);
-            }
-
-            return $cancha->alquileres()->create([
-                'cliente_id' => Cliente::where('dni', $request->dni)->value('id'),
+            return Alquiler::create($datos + [
                 'user_id' => $request->user()->id,
-                'inicio' => $inicio,
-                'fin' => $fin,
-                'total' => $cancha->precio_hora * $request->integer('horas'),
                 'estado' => 'pendiente',
             ]);
         });
@@ -146,5 +139,48 @@ class AlquilerController extends Controller
     {
         abort_unless($request->user()->atiende($alquiler->cancha_id),
             403, 'Este alquiler es de otra cancha.');
+    }
+
+    private function datosFormulario(Request $request, Alquiler $alquiler, array $valores): array
+    {
+        return [
+            'alquiler' => $alquiler,
+            'canchas' => Cancha::visiblesPara($request->user())
+                ->where('activa', true)->orderBy('nombre')->get(),
+            'turnos' => Alquiler::turnos(),
+        ] + $valores;
+    }
+
+    // Calcula fin y total a partir de lo validado (RF08)
+    private function datosDe(AlquilerRequest $request): array
+    {
+        $datos = $request->validated();
+        $inicio = Carbon::parse($datos['inicio']);
+        $cancha = Cancha::find($datos['cancha_id']);
+
+        return [
+            'cliente_id' => Cliente::where('dni', $datos['dni'])->value('id'),
+            'cancha_id' => $cancha->id,
+            'inicio' => $inicio,
+            'fin' => $inicio->copy()->addHours((int) $datos['horas']),
+            'total' => $cancha->precio_hora * (int) $datos['horas'],
+        ];
+    }
+
+    // Bloquea la cancha y vuelve a revisar el cruce dentro de la transacción
+    private function bloquearYComprobar(array $datos, ?Alquiler $actual = null): void
+    {
+        Cancha::whereKey($datos['cancha_id'])->lockForUpdate()->first();
+
+        $ocupada = Alquiler::where('cancha_id', $datos['cancha_id'])
+            ->queSeCruzan($datos['inicio'], $datos['fin'])
+            ->when($actual, fn ($q) => $q->whereKeyNot($actual->getKey()))
+            ->exists();
+
+        if ($ocupada) {
+            throw ValidationException::withMessages([
+                'inicio' => 'La cancha ya está ocupada en ese horario.',
+            ]);
+        }
     }
 }
