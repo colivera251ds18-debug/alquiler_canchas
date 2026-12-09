@@ -8,27 +8,57 @@ use App\Models\Cancha;
 use App\Models\Cliente;
 use App\Models\Pago;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Gate;
 use Illuminate\Validation\Rule;
 use Illuminate\Validation\ValidationException;
 
 class AlquilerController extends Controller
 {
-    // Alquileres de un día; si no se elige fecha, los de hoy
     public function index(Request $request)
     {
-        $request->validate(['fecha' => ['nullable', 'date']]);
-        $fecha = $request->date('fecha') ?? today();
+        $request->validate([
+            'fecha' => ['nullable', 'date_format:Y-m-d'],
+            'estado' => ['nullable', Rule::in(Alquiler::ESTADOS)],
+            'cancha' => ['nullable', 'integer'],
+        ], [
+            'fecha.date_format' => 'La fecha del filtro no es válida.',
+            'estado.in' => 'El estado del filtro no es válido.',
+        ]);
 
-        $alquileres = Alquiler::with(['cliente', 'cancha'])
-            ->whereHas('cancha',
-                fn ($q) => $q->visiblesPara($request->user()))
-            ->whereDate('inicio', $fecha)
-            ->orderBy('inicio')
-            ->orderBy('cancha_id')
-            ->get();
+        $consulta = Alquiler::query()
+            ->visiblesPara($request->user())
+            ->when($request->filled('fecha'),
+                fn ($q) => $q->delDia(Carbon::parse($request->input('fecha'))))
+            ->when($request->filled('estado'),
+                fn ($q) => $q->where('estado', $request->input('estado')))
+            ->when($request->filled('cancha'),
+                fn ($q) => $q->where('cancha_id', $request->input('cancha')))
+            ->when($request->filled('buscar'), function ($q) use ($request) {
+                $buscar = trim($request->input('buscar'));
+                $q->whereHas('cliente', function ($c) use ($buscar) {
+                    $c->where(function ($c) use ($buscar) {
+                        $c->where('apellidos', 'ilike', "%$buscar%")
+                            ->orWhere('dni', 'like', "$buscar%");
+                    });
+                });
+            });
 
-        return view('alquileres.index', compact('alquileres', 'fecha'));
+        // Lo cobrado con los mismos filtros, antes de paginar
+        $cobrado = (clone $consulta)->where('estado', 'pagado')->sum('total');
+
+        $alquileres = $consulta->with(['cliente', 'cancha'])
+            ->orderByDesc('inicio')
+            ->paginate(15)
+            ->withQueryString();
+
+        return view('alquileres.index', [
+            'alquileres' => $alquileres,
+            'cobrado' => $cobrado,
+            'canchas' => Cancha::visiblesPara($request->user())
+                ->orderBy('nombre')->get(),
+        ]);
     }
 
     public function create(Request $request)
