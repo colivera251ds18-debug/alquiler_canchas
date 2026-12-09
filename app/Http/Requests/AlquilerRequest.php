@@ -4,8 +4,11 @@ namespace App\Http\Requests;
 
 use App\Models\Alquiler;
 use App\Models\Cancha;
+use App\Models\Cliente;
 use Illuminate\Foundation\Http\FormRequest;
+use Illuminate\Support\Carbon;
 use Illuminate\Validation\Rule;
+use Illuminate\Validation\Validator;
 
 class AlquilerRequest extends FormRequest
 {
@@ -39,6 +42,47 @@ class AlquilerRequest extends FormRequest
             'inicio' => ['sometimes', 'date', 'after:now'],
             'horas' => ['required', 'integer', 'between:1,' . Alquiler::MAX_HORAS],
         ];
+    }
+
+    public function withValidator(Validator $validator): void
+    {
+        $validator->after(function (Validator $validator) {
+            if ($validator->errors()->isNotEmpty()) {
+                return;       // primero deben pasar las reglas básicas
+            }
+
+            $inicio = Carbon::parse($this->input('inicio'));
+            $fin = $inicio->copy()->addHours($this->integer('horas'));
+            $cierre = $inicio->copy()->setTimeFromTimeString(Alquiler::CIERRE);
+            $actual = $this->route('alquiler');   // null al registrar
+
+            // RN09: el alquiler termina dentro del horario de atención
+            if ($fin->gt($cierre)) {
+                $validator->errors()->add('horas',
+                    'El alquiler debe terminar a más tardar a las ' . Alquiler::CIERRE . '.');
+
+                return;
+            }
+
+            $hayCruce = fn (string $campo, $valor) => Alquiler::query()
+                ->where($campo, $valor)
+                ->queSeCruzan($inicio, $fin)
+                ->when($actual, fn ($q) => $q->whereKeyNot($actual->getKey()))
+                ->exists();
+
+            // RN06: la cancha no puede estar ocupada dos veces
+            if ($hayCruce('cancha_id', $this->input('cancha_id'))) {
+                $validator->errors()->add('inicio',
+                    'La cancha ya está ocupada en ese horario.');
+            }
+
+            // RN08: el cliente no puede estar en dos canchas a la vez
+            $clienteId = Cliente::where('dni', $this->input('dni'))->value('id');
+            if ($hayCruce('cliente_id', $clienteId)) {
+                $validator->errors()->add('dni',
+                    'El cliente ya tiene un alquiler que se cruza con ese horario.');
+            }
+        });
     }
 
     public function messages(): array
